@@ -1,0 +1,118 @@
+{
+  "services": [
+    {
+      "id": "haircut",
+      "name": "Стрижка",
+      "desc": "Классическая или современная форма: обсуждение, мытьё, стрижка и укладка.",
+      "price": 35,
+      "duration": 45,
+      "icon": "scissors",
+      "active": true
+    },
+    {
+      "id": "clipper",
+      "name": "Стрижка машинкой",
+      "desc": "Одна длина или короткий переход. Быстро, чисто и без лишних деталей.",
+      "price": 30,
+      "duration": 30,
+      "icon": "clipper",
+      "active": true
+    },
+    {
+      "id": "kids",
+      "name": "Детская стрижка",
+      "desc": "Для детей до 10 лет: спокойный темп, аккуратная форма и никакой спешки.",
+      "price": 30,
+      "duration": 30,
+      "icon": "kid",
+      "active": true
+    },
+    {
+      "id": "combo",
+      "name": "Комплекс: стрижка + борода",
+      "desc": "Полный образ за один визит: форма стрижки и оформление бороды.",
+      "price": 55,
+      "duration": 75,
+      "icon": "combo",
+      "active": true
+    },
+    {
+      "id": "fatherson",
+      "name": "Комплекс: отец + сын до 10 лет",
+      "desc": "Две стрижки в одной записи: взрослому и ребёнку. Удобно и выгоднее.",
+      "price": 55,
+      "duration": 90,
+      "icon": "family",
+      "active": true
+    },
+    {
+      "id": "beard",
+      "name": "Оформление бороды",
+      "desc": "Контуры, форма и уход. Подходит как отдельная услуга или дополнение к стрижке.",
+      "price": 25,
+      "duration": 30,
+      "icon": "beard",
+      "active": true
+    },
+    {
+      "id": "wax",
+      "name": "Коррекция воском",
+      "desc": "Удаление волос воском на лице или шее. Быстрый финальный штрих.",
+      "price": 10,
+      "duration": 15,
+      "icon": "wax",
+      "active": true
+    }
+  ],
+  "schedule": {
+    "0": {
+      "open": "10:00",
+      "close": "20:00",
+      "breakStart": "13:00",
+      "breakEnd": "14:00",
+      "off": true
+    },
+    "1": {
+      "open": "10:00",
+      "close": "20:00",
+      "breakStart": "13:00",
+      "breakEnd": "14:00",
+      "off": false
+    },
+    "2": {
+      "open": "10:00",
+      "close": "20:00",
+      "breakStart": "13:00",
+      "breakEnd": "14:00",
+      "off": false
+    },
+    "3": {
+      "open": "10:00",
+      "close": "20:00",
+      "breakStart": "13:00",
+      "breakEnd": "14:00",
+      "off": false
+    },
+    "4": {
+      "open": "10:00",
+      "close": "20:00",
+      "breakStart": "13:00",
+      "breakEnd": "14:00",
+      "off": false
+    },
+    "5": {
+      "open": "10:00",
+      "close": "20:00",
+      "breakStart": "13:00",
+      "breakEnd": "14:00",
+      "off": false
+    },
+    "6": {
+      "open": "10:00",
+      "close": "20:00",
+      "breakStart": "13:00",
+      "breakEnd": "14:00",
+      "off": false
+    }
+  }
+}
