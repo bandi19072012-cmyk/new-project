@@ -1,0 +1,7 @@
+# секреты и данные — не загружать в GitHub
+.env
+config.json
+config.json.tmp
+node_modules/
+*.log
+.DS_Store

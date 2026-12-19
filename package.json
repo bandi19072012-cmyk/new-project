@@ -1,0 +1,9 @@
+{
+  "name": "boys-cut",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Сервер записи Boys Cut: Яндекс Календарь, Telegram-бот, админка",
+  "main": "server.js",
+  "scripts": { "start": "node server.js", "calendars": "node server.js --list" },
+  "engines": { "node": ">=18" }
+}
