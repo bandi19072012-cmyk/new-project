@@ -93,15 +93,71 @@ const DEFAULTS = {
     }
   ],
   schedule: Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((d) => [d, { open: "10:00", close: "20:00", breakStart: "13:00", breakEnd: "14:00", off: false }])),
+  rating: { value: 4.7, count: null },
+  reviews: [
+    {
+      "id": "yandex-1",
+      "name": "Анна Никончук",
+      "rating": 5,
+      "date": "2026-12-10",
+      "text": "Сын вышел в восторге. Будем вашими постоянными клиентами."
+    },
+    {
+      "id": "yandex-2",
+      "name": "Алексей Королев",
+      "rating": 5,
+      "date": "2026-08-05",
+      "text": "Будем с сыном посещать регулярно 👍"
+    },
+    {
+      "id": "yandex-3",
+      "name": "Доминика В.",
+      "rating": 5,
+      "date": "2026-03-29",
+      "text": "Единственное место где без слез смогли подстричь ребенка . Спасибо Юрию,быстро нашел подход,ребёнок доволен.Интерьер очень понравился,пока ждала все успела рассмотреть,очень оригинально,в нашем городе такого не где не видела"
+    },
+    {
+      "id": "yandex-4",
+      "name": "Мадина Ражбадинова",
+      "rating": 5,
+      "date": "2026-03-29",
+      "text": "Решили посетит новый Барбер в Кобрине.Остались очень довольны работой мастера Никиты.Пока ждала парня угостили кофе.Приятная атмосфера.Интересный, необычный интерьер.будем посещать это место на постоянной основе!!"
+    },
+    {
+      "id": "yandex-5",
+      "name": "Анастасия Ющук",
+      "rating": 5,
+      "date": "2026-03-29",
+      "text": "Лучший Барбер шоп в городе,папа всегда стрижется только там и очень доволен,отличный сервис."
+    },
+    {
+      "id": "yandex-6",
+      "name": "Лина Хотянович",
+      "rating": 5,
+      "date": "2026-03-28",
+      "text": "Отличные мастера,приятный интерьер.\nДети остались довольны стрижкой,плюс ко всему во время ожидания можно выпить кофе и поиграть в PS ."
+    },
+    {
+      "id": "yandex-7",
+      "name": "Лилия Фахрутдинова",
+      "rating": 5,
+      "date": "2026-03-18",
+      "text": "Были с молодым человеком в этом барбершопе, работают два мастера - Юрий и Никита.\nПомогли с подбором прически, стригут вообще отлично 👍🏻👍🏻\nПока ждала предложили поиграть в плойку, прикольная атмосфера, как будто зашли к друзьям 😂 Спасибо ребятам за их труд, рекомендуем это место"
+    }
+  ],
 };
 let cfg;
 try { cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8")); } catch { cfg = JSON.parse(JSON.stringify(DEFAULTS)); }
+cfg.rating ||= DEFAULTS.rating;
+cfg.reviews ||= DEFAULTS.reviews;
 function saveConfig() {
   fs.writeFileSync(CONFIG_FILE + ".tmp", JSON.stringify(cfg, null, 2));
   fs.renameSync(CONFIG_FILE + ".tmp", CONFIG_FILE);
   cache.at = 0;
 }
 const publicConfig = () => ({
+  rating: cfg.rating,
+  reviews: [...cfg.reviews].filter((r) => r.rating >= 4).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map(({ name, rating, date, text }) => ({ name, rating, date, text })),
   services: cfg.services.filter((x) => x.active).map(({ id, name, desc, price, duration, icon }) => ({ id, name, desc, price, duration, icon })),
   schedule: cfg.schedule,
 });
@@ -268,7 +324,9 @@ const tg = async (method, payload) => {
   if (!E.TELEGRAM_BOT_TOKEN) return null;
   try {
     const r = await fetch(`https://api.telegram.org/bot${E.TELEGRAM_BOT_TOKEN}/${method}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
-    return await r.json();
+    const j = await r.json();
+    if (!j.ok) console.error(`Telegram ${method}: ${j.error_code} ${j.description}`);
+    return j;
   } catch (e) { console.error("Telegram:", e.message); return null; }
 };
 const notifyTelegram = (text) => Promise.all(ADMINS.map((id) => tg("sendMessage", { chat_id: id, text })));
@@ -280,7 +338,7 @@ const kb = (rows) => ({ inline_keyboard: rows });
 const btn = (text, data) => ({ text, callback_data: data });
 const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 const say = (chat, text, markup) => tg("sendMessage", { chat_id: chat, text, parse_mode: "HTML", reply_markup: markup });
-const MAIN = kb([[btn("💈 Услуги и цены", "s")], [btn("🕒 График работы", "w")]]);
+const MAIN = kb([[btn("💈 Услуги и цены", "s")], [btn("🕒 График работы", "w")], [btn("⭐ Отзывы и рейтинг", "r")]]);
 const home = (chat, note) => say(chat, (note ? note + "\n\n" : "") + "<b>Админка Boys Cut</b>\nЧто настроить?", MAIN);
 const svcById = (id) => cfg.services.find((x) => x.id === id);
 
@@ -299,6 +357,13 @@ function showService(chat, id) {
     [btn("🗑 Удалить", "sdel:" + id)],
     [btn("⬅️ К услугам", "s")],
   ]));
+}
+function showReviews(chat) {
+  const list = [...cfg.reviews].sort((a, b) => b.date.localeCompare(a.date));
+  const shown = list.filter((r) => r.rating >= 4).slice(0, 6).length;
+  const rows = list.slice(0, 12).map((r) => [btn(`${"★".repeat(r.rating)} ${r.name} · ${r.date}`.slice(0, 60), "rv:" + r.id)]);
+  rows.push([btn("➕ Добавить отзыв", "ra")], [btn("✏️ Рейтинг и число оценок", "rr")], [btn("⬅️ Меню", "m")]);
+  return say(chat, `<b>Отзывы и рейтинг</b>\nРейтинг на сайте: ${cfg.rating.value}${cfg.rating.count ? ` (${cfg.rating.count} оценок)` : ""}\nВсего отзывов: ${list.length}. На сайте показываются 6 последних с оценкой 4–5 (сейчас ${shown}).\n\nОтзывы и рейтинг сайт не читает с Яндекс Карт сам: переносите их сюда вручную, текст без изменений.`, kb(rows));
 }
 function showSchedule(chat) {
   const lines = [1, 2, 3, 4, 5, 6, 0].map((d) => { const x = cfg.schedule[d]; return `${DAY_NAMES[d]}: ${x.off ? "выходной" : `${x.open}–${x.close}${x.breakStart ? `, перерыв ${x.breakStart}–${x.breakEnd}` : ""}`}`; });
@@ -332,6 +397,11 @@ async function onCallback(q) {
     case "sx": if (x) { x.active = !x.active; saveConfig(); } return showService(chat, id);
     case "sdel": return say(chat, `Удалить «${esc(x?.name)}»? Уже созданные записи в календаре останутся.`, kb([[btn("Да, удалить", "sdel!:" + id)], [btn("Отмена", "s:" + id)]]));
     case "sdel!": cfg.services = cfg.services.filter((y) => y.id !== id); saveConfig(); return showServices(chat);
+    case "r": return showReviews(chat);
+    case "rr": return ask(chat, { step: "rating" }, "Рейтинг с Яндекс Карт, например 4.7 (можно через пробел число оценок: 4.7 9):");
+    case "ra": return ask(chat, { step: "rev_name" }, "Имя автора отзыва (как на Яндекс Картах):");
+    case "rv": { const r = cfg.reviews.find((y) => y.id === id); if (!r) return showReviews(chat); return say(chat, `<b>${esc(r.name)}</b> · ${"★".repeat(r.rating)} · ${r.date}\n${esc(r.text)}`, kb([[btn("🗑 Удалить", "rdel:" + id)], [btn("⬅️ К отзывам", "r")]])); }
+    case "rdel": cfg.reviews = cfg.reviews.filter((y) => y.id !== id); saveConfig(); return showReviews(chat);
     case "w": return id ? showDay(chat, id) : showSchedule(chat);
     case "wh": return ask(chat, { step: "hours", id }, "Часы работы в формате 10:00-20:00");
     case "wb": return ask(chat, { step: "break", id }, "Перерыв в формате 13:00-14:00 или слово «нет», чтобы убрать");
@@ -362,6 +432,19 @@ async function onText(chat, text) {
       const svc = { id: "s" + Date.now().toString(36), name: st.name, desc: text === "-" ? "" : text.slice(0, 200), price: st.price, duration: st.duration, icon: "scissors", active: true };
       cfg.services.push(svc); saveConfig(); state.delete(chat);
       return say(chat, `✅ Услуга добавлена: ${esc(svc.name)} — ${svc.price} BYN, ${svc.duration} мин. Она уже на сайте.`, kb([[btn("⬅️ К услугам", "s")]]));
+    }
+    case "rating": {
+      const m = text.replace(",", ".").match(/^([1-5](?:\.\d)?)(?:\s+(\d{1,5}))?$/);
+      if (!m) return say(chat, "Формат: 4.7 или 4.7 9 (рейтинг и число оценок).");
+      cfg.rating = { value: +m[1], count: m[2] ? +m[2] : cfg.rating.count }; saveConfig(); state.delete(chat);
+      return say(chat, "✅ Рейтинг обновлён.", kb([[btn("⬅️ К отзывам", "r")]]));
+    }
+    case "rev_name": if (text.length < 2 || text.length > 60) return say(chat, "От 2 до 60 символов."); return ask(chat, { step: "rev_stars", name: text }, "Оценка от 1 до 5:");
+    case "rev_stars": if (!(Number.isInteger(num) && num >= 1 && num <= 5)) return say(chat, "Введите число от 1 до 5."); return ask(chat, { step: "rev_text", name: st.name, stars: num }, "Текст отзыва (как на Яндекс Картах, без изменений):");
+    case "rev_text": {
+      if (text.length < 3 || text.length > 1000) return say(chat, "От 3 до 1000 символов.");
+      cfg.reviews.push({ id: "r" + Date.now().toString(36), name: st.name, rating: st.stars, date: todayKey(), text }); saveConfig(); state.delete(chat);
+      return say(chat, st.stars >= 4 ? "✅ Отзыв добавлен, он уже на сайте." : "Отзыв сохранён, но на сайте показываются только отзывы с оценкой 4–5.", kb([[btn("⬅️ К отзывам", "r")]]));
     }
     case "price": if (!(num > 0 && num <= 1000)) return say(chat, "Введите цену числом, например 35."); x.price = num; break;
     case "duration": if (!(Number.isInteger(num) && num >= 15 && num <= 300 && num % 15 === 0)) return say(chat, "Введите минуты, кратно 15."); x.duration = num; break;
