@@ -2189,7 +2189,7 @@ html{color-scheme:light}
             <p class="eyebrow">Мнения гостей</p>
             <h2 class="section-title" id="reviews-title">Отзывы</h2>
           </div>
-          <p class="section-sub">Реальные отзывы гостей с Яндекс Карт. Средняя оценка — 4,6 из 5 по 8 оценкам.</p>
+          <p class="section-sub">Избранные отзывы гостей с Яндекс Карт. Оценка организации на Яндекс Картах — <span id="rating-inline">4,7</span> из 5.</p>
         </div>
 
         <div class="reviews-layout">
@@ -2204,10 +2204,10 @@ html{color-scheme:light}
             <p>Перейдите на карточку барбершопа и нажмите «Написать отзыв». Это поможет другим гостям найти нас.</p>
 
             <div class="review-rating-summary">
-              <strong>4,6</strong>
+              <strong id="rating-value">4,7</strong>
               <div>
-                <span class="stars" aria-hidden="true">★★★★<span class="star-partial">★</span></span>
-                <span>8 оценок · 7 отзывов</span>
+                <span class="stars" id="rating-stars" aria-hidden="true">★★★★<span class="star-partial">★</span></span>
+                <span id="rating-count">Оценка на Яндекс Картах</span>
               </div>
             </div>
 
@@ -3422,6 +3422,38 @@ ${!schedule.off && schedule.breakStart ? `<span class="schedule-day-break">пе�
     },
   ];
 
+  let REVIEWS = YANDEX_REVIEWS;
+  const REVIEWS_SHOWN = 6;
+
+  function renderRating(value, count) {
+    const v = Math.round(Number(value) * 10) / 10;
+    if (!(v >= 1 && v <= 5)) return;
+    const text = v.toFixed(1).replace(".", ",");
+    const big = $("#rating-value");
+    if (big) big.textContent = text;
+    const inline = $("#rating-inline");
+    if (inline) inline.textContent = text;
+    const cnt = $("#rating-count");
+    if (cnt) {
+      const n = Number(count);
+      const word = n % 10 === 1 && n % 100 !== 11 ? "оценка" : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 10 || n % 100 >= 20) ? "оценки" : "оценок";
+      cnt.textContent = n > 0 ? `${n} ${word} на Яндекс Картах` : "Оценка на Яндекс Картах";
+    }
+    const stars = $("#rating-stars");
+    if (stars) {
+      stars.innerHTML = "";
+      const full = Math.floor(v);
+      const part = v - full >= 0.25;
+      for (let i = 1; i <= 5; i += 1) {
+        const star = document.createElement("span");
+        star.textContent = "★";
+        if (i > full && !(i === full + 1 && part)) star.style.opacity = "0.25";
+        else if (i === full + 1 && part) star.style.opacity = "0.6";
+        stars.appendChild(star);
+      }
+    }
+  }
+
   function formatReviewDate(value) {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return "недавно";
@@ -3481,8 +3513,10 @@ ${!schedule.off && schedule.breakStart ? `<span class="schedule-day-break">пе�
     if (!list) return;
     list.innerHTML = "";
 
-    [...YANDEX_REVIEWS]
+    [...REVIEWS]
+      .filter((review) => review.rating >= 4)
       .sort((a, b) => new Date(b.date) - new Date(a.date))
+      .slice(0, REVIEWS_SHOWN)
       .forEach((review) => list.appendChild(createReviewCard(review)));
   }
 
@@ -3552,6 +3586,11 @@ ${!schedule.off && schedule.breakStart ? `<span class="schedule-day-break">пе�
           Object.assign(SCHEDULE[d], { open: x.open, close: x.close, breakStart: x.breakStart || null, breakEnd: x.breakEnd || null, off: Boolean(x.off) });
         });
       }
+      if (Array.isArray(data.reviews) && data.reviews.length) {
+        REVIEWS = data.reviews.map((r, i) => ({ id: `remote-${i}`, name: String(r.name), rating: Number(r.rating), date: String(r.date), text: String(r.text) }));
+      }
+      if (data.rating && data.rating.value) renderRating(data.rating.value, data.rating.count);
+      renderReviews();
       renderServiceCards();
       renderServiceChoices();
       if (booking.serviceId) {
