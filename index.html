@@ -916,6 +916,18 @@ html:not(.is-demo) .mode-demo { display: none !important; }
   line-height: 1.35;
 }
 
+.choice-vac {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(37, 99, 235, 0.25);
+  background: rgba(37, 99, 235, 0.08);
+  color: #1e40af;
+  font-size: 12px;
+  font-weight: 600;
+}
+
 .choice-sub {
   display: block;
   margin-top: 2px;
@@ -2656,6 +2668,16 @@ ${!schedule.off && schedule.breakStart ? `<span class="schedule-day-break">пе�
     ).join("");
   }
 
+  let VACATIONS = [];
+
+  function vacationNote(masterId) {
+    const today = new Date().toLocaleDateString("sv-SE");
+    const v = VACATIONS.filter((x) => x.master === masterId && x.to >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
+    if (!v) return "";
+    const fmt = (key) => new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" }).format(new Date(`${key}T00:00:00`));
+    return v.from <= today ? `В отпуске до ${fmt(v.to)}` : `Отпуск: ${fmt(v.from)} – ${fmt(v.to)}`;
+  }
+
   function renderMasterChoices() {
     const wrap = $("#master-choices");
     if (!wrap) return;
@@ -2669,6 +2691,7 @@ ${!schedule.off && schedule.breakStart ? `<span class="schedule-day-break">пе�
             <span class="choice-main">
               <span class="choice-title">${master.name}</span>
               <span class="choice-sub">${master.short}</span>
+              ${vacationNote(master.id) ? `<span class="choice-vac">${vacationNote(master.id)}</span>` : ""}
             </span>
           </span>
         </label>`
@@ -3569,6 +3592,12 @@ ${!schedule.off && schedule.breakStart ? `<span class="schedule-day-break">пе�
       }
       if (data.rating && data.rating.value) renderRating(data.rating.value, data.rating.count);
       renderReviews();
+      VACATIONS = Array.isArray(data.vacations) ? data.vacations : [];
+      renderMasterChoices();
+      if (booking.masterId) {
+        const masterRadio = document.getElementById(`master-${booking.masterId}`);
+        if (masterRadio) masterRadio.checked = true;
+      }
       renderServiceCards();
       renderServiceChoices();
       if (booking.serviceId) {
