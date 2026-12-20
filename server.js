@@ -18,6 +18,9 @@ const PORT = +E.PORT || 3000;
 const LOGIN = E.YANDEX_LOGIN || ""; // полный адрес, например barber@yandex.ru
 const APP_PASSWORD = E.YANDEX_APP_PASSWORD || ""; // пароль приложения (CalDAV)
 const CALENDARS = { nikita: E.CAL_NIKITA || "", yuri: E.CAL_YURI || "" };
+// У каждого мастера может быть свой аккаунт Яндекса. Если для Юрия данные не заданы, берутся общие.
+const LOGIN_YURI = E.YANDEX_LOGIN_YURI || E.YANDEX_LOGIN || "";
+const APP_PASSWORD_YURI = E.YANDEX_APP_PASSWORD_YURI || E.YANDEX_APP_PASSWORD || "";
 const ORIGIN = E.ALLOWED_ORIGIN || "*";
 const TZ_OFFSET_MIN = 180; // Минск: UTC+3 без перехода на летнее время
 const BOOKING_DAYS = 14, STEP = 30, LEAD = 30;
@@ -175,11 +178,12 @@ const localToUtcMs = (key, min) => Date.parse(key + "T00:00:00Z") + min * 60000 
 const icsUtc = (ms) => new Date(ms).toISOString().replace(/[-:]/g, "").replace(/\.\d{3}/, "");
 
 // ---- CalDAV ----
-const AUTH = "Basic " + Buffer.from(`${LOGIN}:${APP_PASSWORD}`).toString("base64");
-async function dav(method, url, body, headers = {}) {
+const basic = (login, pass) => "Basic " + Buffer.from(`${login}:${pass}`).toString("base64");
+const AUTHS = { nikita: basic(LOGIN, APP_PASSWORD), yuri: basic(LOGIN_YURI, APP_PASSWORD_YURI) };
+async function dav(method, url, body, headers = {}, auth = AUTHS.nikita) {
   const res = await fetch(url, {
     method,
-    headers: { Authorization: AUTH, "Content-Type": "application/xml; charset=utf-8", ...headers },
+    headers: { Authorization: auth, "Content-Type": "application/xml; charset=utf-8", ...headers },
     body,
   });
   return { status: res.status, text: await res.text() };
@@ -231,10 +235,10 @@ async function fetchBusy(masterId, fromKey, days) {
 <d:prop><c:calendar-data><c:expand start="${start}" end="${end}"/></c:calendar-data></d:prop>
 <c:filter><c:comp-filter name="VCALENDAR"><c:comp-filter name="VEVENT">
 <c:time-range start="${start}" end="${end}"/></c:comp-filter></c:comp-filter></c:filter></c:calendar-query>`;
-  let r = await dav("REPORT", cal, q, { Depth: "1" });
+  let r = await dav("REPORT", cal, q, { Depth: "1" }, AUTHS[masterId]);
   if (r.status >= 400) {
     // если сервер не поддерживает expand — запрашиваем без него
-    r = await dav("REPORT", cal, q.replace(/<c:expand[^>]*\/>/, ""), { Depth: "1" });
+    r = await dav("REPORT", cal, q.replace(/<c:expand[^>]*\/>/, ""), { Depth: "1" }, AUTHS[masterId]);
   }
   if (r.status >= 400) throw new Error(`CalDAV ${r.status}`);
   const busy = {};
@@ -313,7 +317,7 @@ async function createBooking(b) {
       "END:VEVENT", "END:VCALENDAR",
     ].join("\r\n");
     const url = CALENDARS[b.masterId].replace(/\/?$/, "/") + uid + ".ics";
-    const r = await dav("PUT", url, ics, { "Content-Type": "text/calendar; charset=utf-8", "If-None-Match": "*" });
+    const r = await dav("PUT", url, ics, { "Content-Type": "text/calendar; charset=utf-8", "If-None-Match": "*" }, AUTHS[b.masterId]);
     if (r.status >= 300) throw new Error(`CalDAV PUT ${r.status}`);
     cache.at = 0; // слот сразу пропадёт с сайта
     notifyTelegram(`✂️ Новая запись\n${svc.name} (${svc.price} BYN)\nМастер: ${master}\n${b.date} ${b.time}–${hm(end)}\nКлиент: ${name}, ${phone}${comment ? "\n" + comment : ""}`);
@@ -496,7 +500,9 @@ const send = (res, code, obj) => {
 const readBody = (req) => new Promise((ok, no) => { let s = ""; req.on("data", (c) => { s += c; if (s.length > 10000) { no(new HttpError(413, "Слишком большой запрос.")); req.destroy(); } }); req.on("end", () => ok(s)); });
 
 async function listCalendars() {
-  const r = await dav("PROPFIND", `https://caldav.yandex.ru/calendars/${LOGIN}/`, `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:displayname/></d:prop></d:propfind>`, { Depth: "1" });
+  const who = process.argv.includes("yuri") ? "yuri" : "nikita";
+  const login = who === "yuri" ? LOGIN_YURI : LOGIN;
+  const r = await dav("PROPFIND", `https://caldav.yandex.ru/calendars/${login}/`, `<?xml version="1.0"?><d:propfind xmlns:d="DAV:"><d:prop><d:displayname/></d:prop></d:propfind>`, { Depth: "1" }, AUTHS[who]);
   console.log("HTTP", r.status);
   for (const m of r.text.matchAll(/<(?:\w+:)?href>([^<]+)<\/(?:\w+:)?href>[\s\S]*?<(?:\w+:)?displayname>([^<]*)</g)) console.log(m[2] || "(без имени)", "→", "https://caldav.yandex.ru" + m[1]);
 }
