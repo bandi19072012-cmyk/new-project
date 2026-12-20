@@ -928,6 +928,23 @@ html:not(.is-demo) .mode-demo { display: none !important; }
   font-weight: 600;
 }
 
+.barber-vac {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 12px;
+  border: 1px solid rgba(37, 99, 235, 0.25);
+  background: rgba(37, 99, 235, 0.08);
+  color: #1e40af;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.barber-body .choice-vac {
+  margin: 0 0 0 10px;
+}
+
 .choice-sub {
   display: block;
   margin-top: 2px;
@@ -2678,6 +2695,27 @@ ${!schedule.off && schedule.breakStart ? `<span class="schedule-day-break">пе�
     return v.from <= today ? `В отпуске до ${fmt(v.to)}` : `Отпуск: ${fmt(v.from)} – ${fmt(v.to)}`;
   }
 
+  // В карточке мастера: если он в отпуске сейчас, вместо кнопки записи показываем срок отпуска.
+  function renderBarberVacations() {
+    const today = new Date().toLocaleDateString("sv-SE");
+    const fmt = (key) => new Intl.DateTimeFormat("ru-RU", { day: "numeric", month: "long" }).format(new Date(`${key}T00:00:00`));
+    document.querySelectorAll(".barber-card button[data-book-master]").forEach((button) => {
+      const id = button.dataset.bookMaster;
+      const v = VACATIONS.filter((x) => x.master === id && x.to >= today).sort((a, b) => a.from.localeCompare(b.from))[0];
+      if (!v) return;
+      const note = document.createElement("span");
+      if (v.from <= today) {
+        note.className = "barber-vac";
+        note.textContent = `В отпуске до ${fmt(v.to)}`;
+        button.replaceWith(note);
+      } else {
+        note.className = "choice-vac";
+        note.textContent = `Отпуск: ${fmt(v.from)} – ${fmt(v.to)}`;
+        button.after(note);
+      }
+    });
+  }
+
   function renderMasterChoices() {
     const wrap = $("#master-choices");
     if (!wrap) return;
@@ -3593,6 +3631,7 @@ ${!schedule.off && schedule.breakStart ? `<span class="schedule-day-break">пе�
       if (data.rating && data.rating.value) renderRating(data.rating.value, data.rating.count);
       renderReviews();
       VACATIONS = Array.isArray(data.vacations) ? data.vacations : [];
+      renderBarberVacations();
       renderMasterChoices();
       if (booking.masterId) {
         const masterRadio = document.getElementById(`master-${booking.masterId}`);
