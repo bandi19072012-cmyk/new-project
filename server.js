@@ -153,12 +153,14 @@ let cfg;
 try { cfg = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8")); } catch { cfg = JSON.parse(JSON.stringify(DEFAULTS)); }
 cfg.rating ||= DEFAULTS.rating;
 cfg.reviews ||= DEFAULTS.reviews;
+cfg.vacations ||= [];
 function saveConfig() {
   fs.writeFileSync(CONFIG_FILE + ".tmp", JSON.stringify(cfg, null, 2));
   fs.renameSync(CONFIG_FILE + ".tmp", CONFIG_FILE);
   cache.at = 0;
 }
 const publicConfig = () => ({
+  vacations: cfg.vacations.filter((v) => v.to >= todayKey()).map(({ master, from, to }) => ({ master, from, to })),
   rating: cfg.rating,
   reviews: [...cfg.reviews].filter((r) => r.rating >= 4).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 6).map(({ name, rating, date, text }) => ({ name, rating, date, text })),
   services: cfg.services.filter((x) => x.active).map(({ id, name, desc, price, duration, icon }) => ({ id, name, desc, price, duration, icon })),
@@ -342,7 +344,7 @@ const kb = (rows) => ({ inline_keyboard: rows });
 const btn = (text, data) => ({ text, callback_data: data });
 const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 const say = (chat, text, markup) => tg("sendMessage", { chat_id: chat, text, parse_mode: "HTML", reply_markup: markup });
-const MAIN = kb([[btn("💈 Услуги и цены", "s")], [btn("🕒 График работы", "w")], [btn("⭐ Отзывы и рейтинг", "r")]]);
+const MAIN = kb([[btn("💈 Услуги и цены", "s")], [btn("🕒 График работы", "w")], [btn("⭐ Отзывы и рейтинг", "r")], [btn("🏖 Отпуск мастера", "v")]]);
 const home = (chat, note) => say(chat, (note ? note + "\n\n" : "") + "<b>Админка Boys Cut</b>\nЧто настроить?", MAIN);
 const svcById = (id) => cfg.services.find((x) => x.id === id);
 
@@ -362,6 +364,70 @@ function showService(chat, id) {
     [btn("⬅️ К услугам", "s")],
   ]));
 }
+// ---- Отпуск мастера: в его календаре появляется событие на весь день «В отпуске до …» ----
+const parseDay = (t) => {
+  const m = t.trim().match(/^(\d{1,2})[.\/](\d{1,2})(?:[.\/](\d{2}|\d{4}))?$/);
+  if (!m) return null;
+  const now = todayKey();
+  let year = m[3] ? (m[3].length === 2 ? 2000 + +m[3] : +m[3]) : +now.slice(0, 4);
+  let key = `${year}-${pad(+m[2])}-${pad(+m[1])}`;
+  if (!m[3] && key < now) key = `${year + 1}-${pad(+m[2])}-${pad(+m[1])}`;
+  return new Date(key + "T00:00:00Z").toISOString().slice(0, 10) === key ? key : null;
+};
+const addYear = (k) => `${+k.slice(0, 4) + 1}${k.slice(4)}`;
+const ruDate = (k) => `${k.slice(8, 10)}.${k.slice(5, 7)}.${k.slice(0, 4)}`;
+const activeVacations = () => cfg.vacations.filter((v) => v.to >= todayKey()).sort((a, b) => a.from.localeCompare(b.from));
+
+function showVacations(chat) {
+  const list = activeVacations();
+  const lines = Object.entries(MASTERS).map(([id, name]) => {
+    const mine = list.filter((v) => v.master === id).map((v) => `${ruDate(v.from)} – ${ruDate(v.to)}`);
+    return `${name}: ${mine.length ? mine.join("; ") : "отпуска нет"}`;
+  });
+  const rows = Object.entries(MASTERS).map(([id, name]) => [btn(`🏖 Отпуск: ${name}`, "vm:" + id)]);
+  list.forEach((v) => rows.push([btn(`❌ Отменить: ${MASTERS[v.master]} ${v.from.slice(8)}.${v.from.slice(5, 7)}–${v.to.slice(8)}.${v.to.slice(5, 7)}`, "vx:" + v.id)]));
+  rows.push([btn("⬅️ Меню", "m")]);
+  return say(chat, "<b>Отпуск мастеров</b>\n" + lines.join("\n") + "\n\nВ календаре мастера появится событие «В отпуске», а запись на эти дни закроется. Сайт покажет у мастера пометку об отпуске.", kb(rows));
+}
+function vacationIcs(uid, from, to) {
+  const d = (k) => k.replace(/-/g, "");
+  const master = "";
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Boys Cut//Vacation//RU", "BEGIN:VEVENT", `UID:${uid}`, `DTSTAMP:${icsUtc(Date.now())}`,
+    `DTSTART;VALUE=DATE:${d(from)}`, `DTEND;VALUE=DATE:${d(addDays(to, 1))}`, `SUMMARY:В отпуске до ${to.slice(8)}.${to.slice(5, 7)}`, "TRANSP:OPAQUE",
+    "DESCRIPTION:Отпуск назначен в Telegram-боте. Запись на сайте закрыта.", "END:VEVENT", "END:VCALENDAR"].join("\r\n");
+}
+async function createVacation(chat, master, from, to) {
+  const span = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
+  if (from < todayKey()) return say(chat, "Дата начала уже прошла. Введите дату не раньше сегодняшней.");
+  if (to < from) return say(chat, "Дата окончания раньше даты начала. Введите дату окончания ещё раз.");
+  if (span > 120) return say(chat, "Отпуск не может быть дольше 120 дней.");
+  state.delete(chat);
+  try {
+    const busy = await fetchBusy(master, from, span);
+    const booked = Object.keys(busy).filter((k) => busy[k].length).sort();
+    const uid = crypto.randomUUID();
+    const url = CALENDARS[master].replace(/\/?$/, "/") + uid + ".ics";
+    const r = await dav("PUT", url, vacationIcs(uid, from, to), { "Content-Type": "text/calendar; charset=utf-8", "If-None-Match": "*" }, AUTHS[master]);
+    if (r.status >= 300) throw new Error("PUT " + r.status);
+    cfg.vacations.push({ id: "v" + Date.now().toString(36), master, from, to, url });
+    saveConfig();
+    const warn = booked.length ? `\n\n⚠️ В эти дни у мастера уже есть записи или события: ${booked.map(ruDate).join(", ")}. Клиентам нужно сообщить самостоятельно.` : "";
+    return say(chat, `✅ ${MASTERS[master]} в отпуске: ${ruDate(from)} – ${ruDate(to)}. Запись на эти дни закрыта.${warn}`, kb([[btn("⬅️ К отпускам", "v")]]));
+  } catch (e) {
+    console.error("vacation:", e.message);
+    return say(chat, "Не удалось создать отпуск в календаре. Проверьте связь с календарём и попробуйте ещё раз.", kb([[btn("⬅️ К отпускам", "v")]]));
+  }
+}
+async function cancelVacation(chat, id) {
+  const v = cfg.vacations.find((x) => x.id === id);
+  if (v) {
+    try { const r = await dav("DELETE", v.url, undefined, {}, AUTHS[v.master]); if (r.status >= 400 && r.status !== 404) throw new Error("DELETE " + r.status); }
+    catch (e) { console.error("vacation:", e.message); return say(chat, "Не удалось удалить событие из календаря. Попробуйте ещё раз.", kb([[btn("⬅️ К отпускам", "v")]])); }
+    cfg.vacations = cfg.vacations.filter((x) => x.id !== id); saveConfig();
+  }
+  return showVacations(chat);
+}
+
 function showReviews(chat) {
   const list = [...cfg.reviews].sort((a, b) => b.date.localeCompare(a.date));
   const shown = list.filter((r) => r.rating >= 4).slice(0, 6).length;
@@ -401,6 +467,9 @@ async function onCallback(q) {
     case "sx": if (x) { x.active = !x.active; saveConfig(); } return showService(chat, id);
     case "sdel": return say(chat, `Удалить «${esc(x?.name)}»? Уже созданные записи в календаре останутся.`, kb([[btn("Да, удалить", "sdel!:" + id)], [btn("Отмена", "s:" + id)]]));
     case "sdel!": cfg.services = cfg.services.filter((y) => y.id !== id); saveConfig(); return showServices(chat);
+    case "v": return showVacations(chat);
+    case "vm": return ask(chat, { step: "vac_from", master: id }, `Отпуск: ${MASTERS[id]}. С какой даты? Например 24.12 или 24.12.2026`);
+    case "vx": return cancelVacation(chat, id);
     case "r": return showReviews(chat);
     case "rr": return ask(chat, { step: "rating" }, "Рейтинг с Яндекс Карт, например 4.7 (можно через пробел число оценок: 4.7 9):");
     case "ra": return ask(chat, { step: "rev_name" }, "Имя автора отзыва (как на Яндекс Картах):");
@@ -436,6 +505,17 @@ async function onText(chat, text) {
       const svc = { id: "s" + Date.now().toString(36), name: st.name, desc: text === "-" ? "" : text.slice(0, 200), price: st.price, duration: st.duration, icon: "scissors", active: true };
       cfg.services.push(svc); saveConfig(); state.delete(chat);
       return say(chat, `✅ Услуга добавлена: ${esc(svc.name)} — ${svc.price} BYN, ${svc.duration} мин. Она уже на сайте.`, kb([[btn("⬅️ К услугам", "s")]]));
+    }
+    case "vac_from": {
+      const d = parseDay(text);
+      if (!d) return say(chat, "Не понял дату. Формат: 24.12 или 24.12.2026.");
+      if (d < todayKey()) return say(chat, "Эта дата уже прошла. Введите дату не раньше сегодняшней.");
+      return ask(chat, { step: "vac_to", master: st.master, from: d }, `Начало: ${ruDate(d)}. По какую дату включительно (последний день отпуска)?`);
+    }
+    case "vac_to": {
+      const d = parseDay(text);
+      if (!d) return say(chat, "Не понял дату. Формат: 05.01 или 05.01.2027.");
+      return createVacation(chat, st.master, st.from, d <= st.from && !/\d{4}/.test(text) && d < st.from ? addYear(d) : d);
     }
     case "rating": {
       const m = text.replace(",", ".").match(/^([1-5](?:\.\d)?)(?:\s+(\d{1,5}))?$/);
@@ -515,13 +595,14 @@ if (process.argv.includes("--list")) {
       const url = new URL(req.url, "http://x");
       if (req.method === "OPTIONS") return send(res, 204, {});
       const ip = req.headers["x-forwarded-for"]?.split(",")[0].trim() || req.socket.remoteAddress;
-      if (limited(ip)) return send(res, 429, { ok: false, error: "Слишком много запросов. Подождите минуту." });
       if (req.method === "GET" && url.pathname === "/api/availability") {
         const days = Math.min(Math.max(+url.searchParams.get("days") || BOOKING_DAYS, 1), 31);
         return send(res, 200, { ok: true, busy: await availability(days), calendar: "Яндекс Календарь" });
       }
       if (req.method === "GET" && url.pathname === "/api/config") return send(res, 200, { ok: true, ...publicConfig() });
       if (req.method === "POST" && url.pathname === "/api/booking") {
+        // ограничение только на отправку заявок; чтение расписания и настроек не ограничиваем
+        if (limited(ip)) return send(res, 429, { ok: false, error: "Слишком много запросов. Подождите минуту." });
         const b = JSON.parse((await readBody(req)) || "{}");
         if (b.company) return send(res, 200, { ok: true, id: "ok" }); // ловушка для ботов
         return send(res, 200, { ok: true, id: await createBooking(b) });
@@ -532,6 +613,11 @@ if (process.argv.includes("--list")) {
       console.error(e);
       send(res, 500, { ok: false, error: "Не удалось связаться с календарём. Попробуйте позже." });
     }
-  }).listen(PORT, () => console.log("Boys Cut API на порту", PORT));
+  }).listen(PORT, () => {
+    console.log("Boys Cut API на порту", PORT);
+    const short = (u) => (u || "не задан").replace(/^https:\/\/caldav\.yandex\.ru\/calendars\//, "");
+    console.log(`Никита: ${LOGIN} -> ${short(CALENDARS.nikita)}`);
+    console.log(`Юрий:   ${LOGIN_YURI} -> ${short(CALENDARS.yuri)}`);
+  });
   pollBot();
 }
