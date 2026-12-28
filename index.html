@@ -1837,6 +1837,19 @@ html{color-scheme:light}
 /* Шапка на весь первый экран: ниже видна только следующая секция после прокрутки */
 .hero-inner { display: flex; align-items: center; min-height: calc(100vh - var(--header-h)); min-height: calc(100svh - var(--header-h)); }
 .hero-copy { width: 100%; }
+
+/* Чтобы весь текст шапки помещался на первом экране */
+.hero-inner { padding: 72px 0 60px; }
+.hero-copy h1 { font-size: clamp(2.4rem, 4.4vw, 4rem); }
+@media (max-height: 780px) and (min-width: 881px) {
+  .hero-inner { padding: 56px 0 40px; }
+  .hero-copy h1 { font-size: clamp(2.2rem, 3.8vw, 3.2rem); }
+  .hero-lead { margin-top: 14px; }
+}
+@media (max-width: 880px) {
+  .hero-inner { padding: 64px 0 56px; }
+  .hero-copy h1 { font-size: clamp(2.1rem, 9vw, 3rem); }
+}
 </style>
 </head>
 <body id="top">
