@@ -344,7 +344,7 @@ const kb = (rows) => ({ inline_keyboard: rows });
 const btn = (text, data) => ({ text, callback_data: data });
 const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 const say = (chat, text, markup) => tg("sendMessage", { chat_id: chat, text, parse_mode: "HTML", reply_markup: markup });
-const MAIN = kb([[btn("💈 Услуги и цены", "s")], [btn("🕒 График работы", "w")], [btn("⭐ Отзывы и рейтинг", "r")], [btn("🏖 Отпуск мастера", "v")]]);
+const MAIN = kb([[btn("💈 Услуги и цены", "s")], [btn("🕒 График работы", "w")], [btn("🏖 Отпуск мастера", "v")]]);
 const home = (chat, note) => say(chat, (note ? note + "\n\n" : "") + "<b>Админка Boys Cut</b>\nЧто настроить?", MAIN);
 const svcById = (id) => cfg.services.find((x) => x.id === id);
 
@@ -428,13 +428,6 @@ async function cancelVacation(chat, id) {
   return showVacations(chat);
 }
 
-function showReviews(chat) {
-  const list = [...cfg.reviews].sort((a, b) => b.date.localeCompare(a.date));
-  const shown = list.filter((r) => r.rating >= 4).slice(0, 6).length;
-  const rows = list.slice(0, 12).map((r) => [btn(`${"★".repeat(r.rating)} ${r.name} · ${r.date}`.slice(0, 60), "rv:" + r.id)]);
-  rows.push([btn("➕ Добавить отзыв", "ra")], [btn("✏️ Рейтинг и число оценок", "rr")], [btn("⬅️ Меню", "m")]);
-  return say(chat, `<b>Отзывы и рейтинг</b>\nРейтинг на сайте: ${cfg.rating.value}${cfg.rating.count ? ` (${cfg.rating.count} оценок)` : ""}\nВсего отзывов: ${list.length}. На сайте показываются 6 последних с оценкой 4–5 (сейчас ${shown}).\n\nОтзывы и рейтинг сайт не читает с Яндекс Карт сам: переносите их сюда вручную, текст без изменений.`, kb(rows));
-}
 function showSchedule(chat) {
   const lines = [1, 2, 3, 4, 5, 6, 0].map((d) => { const x = cfg.schedule[d]; return `${DAY_NAMES[d]}: ${x.off ? "выходной" : `${x.open}–${x.close}${x.breakStart ? `, перерыв ${x.breakStart}–${x.breakEnd}` : ""}`}`; });
   const rows = [1, 2, 3, 4, 5, 6, 0].map((d) => [btn(DAY_NAMES[d], "w:" + d)]);
@@ -470,11 +463,6 @@ async function onCallback(q) {
     case "v": return showVacations(chat);
     case "vm": return ask(chat, { step: "vac_from", master: id }, `Отпуск: ${MASTERS[id]}. С какой даты? Например 24.12 или 24.12.2026`);
     case "vx": return cancelVacation(chat, id);
-    case "r": return showReviews(chat);
-    case "rr": return ask(chat, { step: "rating" }, "Рейтинг с Яндекс Карт, например 4.7 (можно через пробел число оценок: 4.7 9):");
-    case "ra": return ask(chat, { step: "rev_name" }, "Имя автора отзыва (как на Яндекс Картах):");
-    case "rv": { const r = cfg.reviews.find((y) => y.id === id); if (!r) return showReviews(chat); return say(chat, `<b>${esc(r.name)}</b> · ${"★".repeat(r.rating)} · ${r.date}\n${esc(r.text)}`, kb([[btn("🗑 Удалить", "rdel:" + id)], [btn("⬅️ К отзывам", "r")]])); }
-    case "rdel": cfg.reviews = cfg.reviews.filter((y) => y.id !== id); saveConfig(); return showReviews(chat);
     case "w": return id ? showDay(chat, id) : showSchedule(chat);
     case "wh": return ask(chat, { step: "hours", id }, "Часы работы в формате 10:00-20:00");
     case "wb": return ask(chat, { step: "break", id }, "Перерыв в формате 13:00-14:00 или слово «нет», чтобы убрать");
@@ -516,19 +504,6 @@ async function onText(chat, text) {
       const d = parseDay(text);
       if (!d) return say(chat, "Не понял дату. Формат: 05.01 или 05.01.2027.");
       return createVacation(chat, st.master, st.from, d <= st.from && !/\d{4}/.test(text) && d < st.from ? addYear(d) : d);
-    }
-    case "rating": {
-      const m = text.replace(",", ".").match(/^([1-5](?:\.\d)?)(?:\s+(\d{1,5}))?$/);
-      if (!m) return say(chat, "Формат: 4.7 или 4.7 9 (рейтинг и число оценок).");
-      cfg.rating = { value: +m[1], count: m[2] ? +m[2] : cfg.rating.count }; saveConfig(); state.delete(chat);
-      return say(chat, "✅ Рейтинг обновлён.", kb([[btn("⬅️ К отзывам", "r")]]));
-    }
-    case "rev_name": if (text.length < 2 || text.length > 60) return say(chat, "От 2 до 60 символов."); return ask(chat, { step: "rev_stars", name: text }, "Оценка от 1 до 5:");
-    case "rev_stars": if (!(Number.isInteger(num) && num >= 1 && num <= 5)) return say(chat, "Введите число от 1 до 5."); return ask(chat, { step: "rev_text", name: st.name, stars: num }, "Текст отзыва (как на Яндекс Картах, без изменений):");
-    case "rev_text": {
-      if (text.length < 3 || text.length > 1000) return say(chat, "От 3 до 1000 символов.");
-      cfg.reviews.push({ id: "r" + Date.now().toString(36), name: st.name, rating: st.stars, date: todayKey(), text }); saveConfig(); state.delete(chat);
-      return say(chat, st.stars >= 4 ? "✅ Отзыв добавлен, он уже на сайте." : "Отзыв сохранён, но на сайте показываются только отзывы с оценкой 4–5.", kb([[btn("⬅️ К отзывам", "r")]]));
     }
     case "price": if (!(num > 0 && num <= 1000)) return say(chat, "Введите цену числом, например 35."); x.price = num; break;
     case "duration": if (!(Number.isInteger(num) && num >= 15 && num <= 300 && num % 15 === 0)) return say(chat, "Введите минуты, кратно 15."); x.duration = num; break;
