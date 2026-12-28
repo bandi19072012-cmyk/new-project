@@ -1853,6 +1853,41 @@ html{color-scheme:light}
 
 /* Плашка «Открыто сейчас» скрыта по просьбе владельца; элемент оставлен, чтобы скрипты статуса не ломались */
 .hero-top { display: none; }
+
+/* Онлайн-запись: окно по центру поверх сайта, фон размыт */
+.booking { position: fixed; inset: 0; z-index: 200; display: none; padding: 0; border-top: 0; overflow-y: auto; overscroll-behavior: contain; background: rgba(7, 11, 24, 0.42); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.booking.is-open { display: flex; animation: bookingFade 0.22s ease; }
+.booking > .container { width: min(100% - 24px, 720px); margin: auto; padding: 24px 0; }
+.booking-shell { padding: 24px; background: #fff; box-shadow: 0 30px 80px rgba(7, 11, 24, 0.35); animation: bookingPop 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.booking-close { position: absolute; top: 14px; right: 14px; z-index: 5; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; border: 1px solid var(--line); background: #fff; color: var(--ink, #0f172a); cursor: pointer; transition: background 0.15s, border-color 0.15s; }
+.booking-close:hover { background: #f1f5f9; border-color: rgba(15, 23, 42, 0.3); }
+body.modal-open { overflow: hidden; }
+@keyframes bookingFade { from { opacity: 0; } to { opacity: 1; } }
+@keyframes bookingPop { from { opacity: 0; transform: translateY(14px) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (max-width: 700px) { .booking > .container { width: min(100% - 16px, 720px); padding: 10px 0; } .booking-close { top: 10px; right: 10px; } .booking-shell { padding: 18px; } }
+@media (prefers-reduced-motion: reduce) { .booking.is-open, .booking-shell { animation: none; } }
+
+/* Окно записи помещается в экран: прокручивается только содержимое шага, кнопки всегда на виду */
+.booking { overflow: hidden; }
+.booking > .container { padding: 16px 0; }
+.booking-shell { display: flex; flex-direction: column; max-height: calc(100vh - 32px); max-height: calc(100svh - 32px); }
+.booking-head { flex: none; padding-right: 48px; }
+.booking-head .section-title { margin-top: 4px; font-size: clamp(1.5rem, 2.4vw, 1.9rem); }
+#booking-main:not([hidden]) { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.booking-steps { flex: none; margin: 16px 0 14px; }
+#booking-form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.step-panel.is-active { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 6px; margin-right: -6px; overscroll-behavior: contain; }
+#booking-error { flex: none; }
+.wizard-nav { flex: none; margin-top: 12px; padding-top: 14px; border-top: 1px solid var(--line); }
+.booking-success { overflow-y: auto; min-height: 0; }
+@media (max-height: 780px) {
+  .booking-head .section-sub { display: none; }
+  .booking-steps { margin: 12px 0 10px; }
+}
+@media (max-width: 700px) {
+  .booking-shell { max-height: calc(100vh - 16px); max-height: calc(100svh - 16px); }
+  .booking > .container { padding: 8px 0; }
+}
 </style>
 </head>
 <body id="top">
@@ -1872,7 +1907,6 @@ html{color-scheme:light}
       <nav class="main-nav" aria-label="Основная навигация">
         <a href="#services">Услуги</a>
         <a href="#barbers">Мастера</a>
-        <a href="#schedule">Расписание</a>
         <a href="#reviews">Отзывы</a>
         <a href="#faq">Вопросы</a>
         <a href="#contacts">Контакты</a>
@@ -2054,25 +2088,11 @@ html{color-scheme:light}
       </div>
     </section>
 
-    <!-- SCHEDULE -->
-    <section class="section" id="schedule" aria-labelledby="schedule-title">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <p class="eyebrow">График работы</p>
-            <h2 class="section-title" id="schedule-title">Расписание</h2>
-          </div>
-          <p class="section-sub">Из этого графика формируются слоты для записи. Шаг — 30 минут; последнее окно зависит от длительности выбранной услуги.</p>
-        </div>
-
-        <div class="schedule-grid" id="schedule-grid" aria-label="Расписание на неделю"></div>
-      </div>
-    </section>
-
     <!-- BOOKING -->
-    <section class="section booking" id="booking" aria-labelledby="booking-title">
+    <section class="section booking" id="booking" role="dialog" aria-modal="true" aria-labelledby="booking-title">
       <div class="container">
         <div class="booking-shell" id="booking-shell">
+          <button class="booking-close" type="button" aria-label="Закрыть окно записи"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
           <div class="booking-head">
             <div>
               <p class="eyebrow">Онлайн-запись</p>
@@ -2407,7 +2427,6 @@ html{color-scheme:light}
           <div class="footer-links">
             <a href="#services">Услуги и цены</a>
             <a href="#barbers">Мастера</a>
-            <a href="#schedule">Расписание</a>
             <a href="#booking">Онлайн-запись</a>
             <a href="#reviews">Отзывы</a>
             <a href="#faq">Вопросы</a>
@@ -2965,7 +2984,77 @@ ${!schedule.off && schedule.breakStart ? `<span class="schedule-day-break">пе�
     if (btnSubmit) btnSubmit.hidden = booking.step !== 4;
   }
 
+  const bookingModal = $("#booking");
+  let lastFocus = null;
+
+  function openBooking() {
+    if (!bookingModal || bookingModal.classList.contains("is-open")) return;
+    lastFocus = document.activeElement;
+    bookingModal.classList.add("is-open");
+    document.body.classList.add("modal-open");
+    bookingModal.scrollTop = 0;
+    const title = $("#booking-title");
+    if (title) {
+      title.setAttribute("tabindex", "-1");
+      title.focus({ preventScroll: true });
+    }
+  }
+
+  function closeBooking() {
+    if (!bookingModal || !bookingModal.classList.contains("is-open")) return;
+    bookingModal.classList.remove("is-open");
+    document.body.classList.remove("modal-open");
+    if (lastFocus && lastFocus.focus) lastFocus.focus({ preventScroll: true });
+  }
+
+  document.addEventListener(
+    "click",
+    (event) => {
+      const trigger = event.target.closest('[data-book-service], [data-book-master], a[href="#booking"]');
+      if (trigger) {
+        if (trigger.tagName === "A") event.preventDefault();
+        openBooking();
+        return;
+      }
+      if (!bookingModal || !bookingModal.classList.contains("is-open")) return;
+      if (event.target === bookingModal || event.target === bookingModal.firstElementChild || event.target.closest(".booking-close")) {
+        closeBooking();
+        return;
+      }
+      const link = event.target.closest('a[href^="#"]');
+      if (link && bookingModal.contains(link)) closeBooking();
+    },
+    true
+  );
+
+  document.addEventListener("keydown", (event) => {
+    if (!bookingModal || !bookingModal.classList.contains("is-open")) return;
+    if (event.key === "Escape") {
+      closeBooking();
+      return;
+    }
+    if (event.key !== "Tab") return;
+    const items = [...bookingModal.querySelectorAll('a[href], button:not([disabled]), input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')].filter((el) => el.offsetParent !== null);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
+    }
+  });
+
   function scrollToBooking() {
+    if (bookingModal && bookingModal.classList.contains("is-open")) {
+      const activePanel = $(".step-panel.is-active");
+      if (activePanel) activePanel.scrollTop = 0;
+      const success = $("#booking-success");
+      if (success) success.scrollTop = 0;
+      return;
+    }
     if (!bookingShell) return;
     const top = bookingShell.getBoundingClientRect().top + window.scrollY - 82;
     window.scrollTo({ top: Math.max(0, top), behavior: scrollBehavior() });
@@ -3214,10 +3303,7 @@ ${!schedule.off && schedule.breakStart ? `<span class="schedule-day-break">пе�
     if (bookingMain) bookingMain.hidden = true;
     if (bookingSuccess) bookingSuccess.hidden = false;
 
-    if (bookingShell) {
-      const top = bookingShell.getBoundingClientRect().top + window.scrollY - 82;
-      window.scrollTo({ top: Math.max(0, top), behavior: scrollBehavior() });
-    }
+    scrollToBooking();
 
     requestAnimationFrame(() => {
       if (successTitle) successTitle.focus({ preventScroll: true });
