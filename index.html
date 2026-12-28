@@ -1850,6 +1850,9 @@ html{color-scheme:light}
   .hero-inner { padding: 64px 0 56px; }
   .hero-copy h1 { font-size: clamp(2.1rem, 9vw, 3rem); }
 }
+
+/* Плашка «Открыто сейчас» скрыта по просьбе владельца; элемент оставлен, чтобы скрипты статуса не ломались */
+.hero-top { display: none; }
 </style>
 </head>
 <body id="top">
@@ -1890,8 +1893,8 @@ html{color-scheme:light}
       <div class="container hero-inner">
         <div class="hero-copy">
           <p class="eyebrow">Барбершоп в Кобрине</p>
-          <h1 id="hero-title">Стрижка, которая <span>держит форму</span></h1>
-          <p class="hero-lead">Классика, фейды и уход за бородой. Два мастера, понятные цены и запись онлайн за несколько шагов — без звонков и ожидания.</p>
+          <h1 id="hero-title">Стильная стрижка. <span>Твой образ.</span></h1>
+          <p class="hero-lead">Мужские стрижки, оформление бороды и профессиональный уход. Опытные мастера, честные цены и удобная онлайн-запись.</p>
 
           <div class="hero-actions">
             <a class="btn btn-primary" href="#booking">
